@@ -598,6 +598,20 @@ x-data="{
                 </div>
                 {% endif %}
                 <h1 class="text-sm sm:text-base font-semibold text-slate-900 tracking-tight truncate">{{ tenant.name }}</h1>
+                
+                {% if analytics %}
+                <div class="hidden md:flex items-center gap-1.5 ml-2">
+                    <span class="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-md text-xs text-slate-600">
+                        Pendientes: <strong class="font-semibold text-slate-900">{{ analytics.pendientes }}</strong>
+                    </span>
+                    <span class="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-md text-xs text-slate-600">
+                        Este mes: <strong class="font-semibold text-slate-900">{{ analytics.turnos_mes }}</strong>
+                    </span>
+                    <span class="inline-flex items-center gap-1 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-md text-xs text-slate-600">
+                        Clientes: <strong class="font-semibold text-slate-900">{{ analytics.clientes }}</strong>
+                    </span>
+                </div>
+                {% endif %}
             </div>
             
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -616,41 +630,14 @@ x-data="{
         </div>
     </header>
 
-    {% if dias_restantes is not None and dias_restantes <= 3 and dias_restantes >= 0 %}
-    <div x-data="{ open: !sessionStorage.getItem('bannerVencimientoCerrado') }" x-show="open" class="max-w-7xl mx-auto px-4 pt-2.5">
-        <div class="bg-amber-50 border border-amber-200 py-2 px-3 rounded-xl shadow-sm flex items-center justify-between gap-2 text-xs sm:text-sm">
-            <p class="text-amber-900 font-medium truncate">
-                ⚠️ Tu suscripción vence en <strong>{{ dias_restantes }} días</strong>.
-            </p>
-            <div class="flex items-center gap-2 shrink-0">
-                <a href="{{ renewal_url }}" {% if renewal_url != '#' %}target="_blank" rel="noopener"{% endif %} class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium px-3 py-1 rounded-lg transition whitespace-nowrap">Renovar Ahora</a>
-                <button type="button" @click="open = false; sessionStorage.setItem('bannerVencimientoCerrado', '1')" aria-label="Cerrar aviso" class="text-amber-700/70 hover:text-amber-900 px-1 text-base leading-none">&times;</button>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    {% if must_change_password %}
-    <div class="max-w-7xl mx-auto px-4 pt-3">
-        <a href="{% url 'configuracion' %}" class="block bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-3 text-sm font-medium">
-            Tenés una clave temporal. Tocá acá para cambiarla.
-        </a>
-    </div>
-    {% endif %}
-
     {% if analytics %}
-    <div class="max-w-7xl mx-auto px-4 pt-3 grid grid-cols-3 gap-2">
-        <div class="bg-white rounded-2xl border border-slate-200 p-3">
-            <p class="text-[11px] text-slate-400">Pendientes</p>
-            <p class="text-lg font-bold">{{ analytics.pendientes }}</p>
-        </div>
-        <div class="bg-white rounded-2xl border border-slate-200 p-3">
-            <p class="text-[11px] text-slate-400">Este mes</p>
-            <p class="text-lg font-bold">{{ analytics.turnos_mes }}</p>
-        </div>
-        <div class="bg-white rounded-2xl border border-slate-200 p-3">
-            <p class="text-[11px] text-slate-400">Pacientes</p>
-            <p class="text-lg font-bold">{{ analytics.clientes }}</p>
+    <div class="md:hidden max-w-7xl mx-auto px-4 pt-2">
+        <div class="bg-white border border-slate-200/80 rounded-xl p-2 flex items-center justify-around text-xs text-slate-600 shadow-sm">
+            <span>Pendientes: <strong class="font-semibold text-slate-900">{{ analytics.pendientes }}</strong></span>
+            <span class="text-slate-300">|</span>
+            <span>Este mes: <strong class="font-semibold text-slate-900">{{ analytics.turnos_mes }}</strong></span>
+            <span class="text-slate-300">|</span>
+            <span>Clientes: <strong class="font-semibold text-slate-900">{{ analytics.clientes }}</strong></span>
         </div>
     </div>
     {% endif %}
