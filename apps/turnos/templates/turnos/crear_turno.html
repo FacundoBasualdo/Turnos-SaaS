@@ -2,12 +2,15 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Nuevo Turno - {{ tenant.nombre_negocio }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nuevo turno - {{ tenant.name }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include "tenants/brand_styles.html" %}
 </head>
-<body class="bg-slate-100 flex items-center justify-center min-h-screen">
-    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 w-full max-w-md">
-        <h2 class="text-xl font-bold text-slate-900 mb-6">Agendar Nuevo Turno</h2>
+<body class="bg-slate-100 flex items-center justify-center min-h-screen px-4 py-6">
+    <div class="bg-white p-5 sm:p-8 rounded-2xl shadow-sm border border-slate-200 w-full max-w-md">
+        <h2 class="text-xl font-bold text-slate-900 mb-6">Agendar nuevo turno</h2>
+        {% if error %}<p class="mb-3 text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{{ error }}</p>{% endif %}
         <form method="POST" class="space-y-4">
             {% csrf_token %}
             <div>

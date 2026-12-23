@@ -3,9 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel de {{ tenant.nombre_negocio }}</title>
+    <title>Panel de {{ tenant.name }}</title>
+    {% if tenant_branding and tenant_branding.favicon %}
+    <link rel="icon" href="{{ tenant_branding.favicon.url }}">
+    {% endif %}
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    {% include "tenants/brand_styles.html" %}
 </head>
 <body class="bg-slate-100 min-h-screen text-slate-800 overflow-x-hidden" 
 x-data="{
@@ -26,9 +30,13 @@ x-data="{
                 id: '{{ turno.id }}',
                 fecha_hora: '{{ turno.fecha_hora|date:"Y-m-d\TH:i" }}',
                 fecha_display: '{{ turno.fecha_hora|date:"d/m/Y H:i" }}',
+                fecha_corta: '{{ turno.fecha_hora|date:"d/m/Y" }}',
+                hora_corta: '{{ turno.fecha_hora|date:"H:i" }}',
                 fecha_solo: '{{ turno.fecha_hora|date:"Y-m-d" }}',
                 cliente_id: '{{ turno.cliente.id }}',
                 cliente_nombre: '{{ turno.cliente.apellido|escapejs }}, {{ turno.cliente.nombre|escapejs }}',
+                cliente_solo_nombre: '{{ turno.cliente.nombre|escapejs }}',
+                cliente_telefono: '{{ turno.cliente.telefono|default:""|escapejs }}',
                 descripcion: '{{ turno.descripcion|default:""|escapejs }}',
                 estado: '{{ turno.estado }}',
                 estado_display: '{{ turno.get_estado_display|escapejs }}'
@@ -48,6 +56,25 @@ x-data="{
         historialHasta: '',
         busquedaHistorial: '',
         paginaHistorial: 1,
+
+        limpiarTelefono(tel) {
+            let digits = String(tel || '').replace(/\D/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('00')) digits = digits.slice(2);
+            if (digits.length === 10) digits = '549' + digits;
+            return digits;
+        },
+
+        whatsappUrl(tel, mensaje = '') {
+            const clean = this.limpiarTelefono(tel);
+            if (!clean) return '';
+            return mensaje ? `https://wa.me/${clean}?text=${encodeURIComponent(mensaje)}` : `https://wa.me/${clean}`;
+        },
+
+        recordatorioUrl(turno) {
+            const msg = `Hola ${turno.cliente_solo_nombre}, te recuerdo tu turno en {{ tenant.name|escapejs }} el ${turno.fecha_corta} a las ${turno.hora_corta} hs. ¿Me confirmás si podés asistir? ¡Gracias!`;
+            return this.whatsappUrl(turno.cliente_telefono, msg);
+        },
 
         porPagina: 10,
 
@@ -423,7 +450,7 @@ x-data="{
                 if (data.success) {
                     this.recargarConToast(data.mensaje);
                 } else {
-                    alert('Error al agendar el turno.');
+                    this.mostrarToast(data.error || 'No se pudo agendar el turno.', 'error');
                     this.guardando = false;
                 }
             } catch (error) {
@@ -478,7 +505,7 @@ x-data="{
                 if (data.success) {
                     this.recargarConToast(data.mensaje);
                 } else {
-                    alert('Error al actualizar el turno.');
+                    this.mostrarToast(data.error || 'No se pudo actualizar el turno.', 'error');
                     this.guardando = false;
                 }
             } catch (error) {
@@ -560,29 +587,70 @@ x-data="{
         }
       }">
           
-    <nav class="bg-indigo-600 text-white shadow-md">
-        <div class="max-w-7xl mx-auto px-4 py-2 flex justify-between items-center">
-            <div class="flex items-center gap-3">
-                <h1 class="text-lg sm:text-xl font-bold tracking-tight ml-1 sm:ml-2 truncate max-w-[200px] sm:max-w-none">{{ tenant.nombre_negocio }}</h1>
+    <header class="bg-white/95 backdrop-blur-md sticky top-0 z-30 border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                {% if tenant_branding and tenant_branding.logo %}
+                <img src="{{ tenant_branding.logo.url }}" alt="{{ tenant.name }}" class="h-8 w-8 rounded-lg object-cover shrink-0 border border-slate-200/80 bg-slate-50 shadow-sm">
+                {% else %}
+                <div class="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center text-xs shrink-0 border border-indigo-100 shadow-sm">
+                    {{ tenant.name|slice:":2"|upper }}
+                </div>
+                {% endif %}
+                <h1 class="text-sm sm:text-base font-semibold text-slate-900 tracking-tight truncate">{{ tenant.name }}</h1>
             </div>
-            <div>
+            
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <a href="{% url 'configuracion' %}" aria-label="Configuración" class="inline-flex items-center justify-center sm:gap-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 w-9 sm:w-auto h-9 sm:h-auto px-0 sm:px-2.5 py-1.5 text-xs sm:text-sm rounded-lg font-medium transition">
+                    <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    <span class="hidden sm:inline">Configuración</span>
+                </a>
                 <form action="{% url 'logout' %}" method="post" class="inline">
                     {% csrf_token %}
-                    <button type="submit" class="text-xs sm:text-sm bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg transition font-medium flex items-center gap-1.5 shadow-sm">
-                        Cerrar Sesión
+                    <button type="submit" aria-label="Salir" class="inline-flex items-center justify-center sm:gap-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100 w-9 sm:w-auto h-9 sm:h-auto px-0 sm:px-2.5 py-1.5 text-xs sm:text-sm rounded-lg font-medium transition">
+                        <svg class="w-4 h-4 shrink-0 text-slate-400 hover:text-rose-600" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                        <span class="hidden sm:inline">Salir</span>
                     </button>
                 </form>
             </div>
         </div>
-    </nav>
+    </header>
 
-    {% if dias_restantes is not None and dias_restantes <= 5 and dias_restantes >= 0 %}
-    <div class="max-w-7xl mx-auto px-4 pt-3">
-        <div class="bg-amber-50 border-l-4 border-amber-500 p-3 rounded-r-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <p class="text-xs text-amber-800 font-medium">
-                ⚠️ Tu suscripción vence en <strong class="font-bold">{{ dias_restantes }} días</strong>. Evitá la interrupción del servicio renovando a tiempo.
+    {% if dias_restantes is not None and dias_restantes <= 3 and dias_restantes >= 0 %}
+    <div x-data="{ open: !sessionStorage.getItem('bannerVencimientoCerrado') }" x-show="open" class="max-w-7xl mx-auto px-4 pt-2.5">
+        <div class="bg-amber-50 border border-amber-200 py-2 px-3 rounded-xl shadow-sm flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <p class="text-amber-900 font-medium truncate">
+                ⚠️ Tu suscripción vence en <strong>{{ dias_restantes }} días</strong>.
             </p>
-            <a href="#" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition whitespace-nowrap self-start sm:self-auto">Renovar Ahora</a>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="{{ renewal_url }}" {% if renewal_url != '#' %}target="_blank" rel="noopener"{% endif %} class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium px-3 py-1 rounded-lg transition whitespace-nowrap">Renovar Ahora</a>
+                <button type="button" @click="open = false; sessionStorage.setItem('bannerVencimientoCerrado', '1')" aria-label="Cerrar aviso" class="text-amber-700/70 hover:text-amber-900 px-1 text-base leading-none">&times;</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if must_change_password %}
+    <div class="max-w-7xl mx-auto px-4 pt-3">
+        <a href="{% url 'configuracion' %}" class="block bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-3 text-sm font-medium">
+            Tenés una clave temporal. Tocá acá para cambiarla.
+        </a>
+    </div>
+    {% endif %}
+
+    {% if analytics %}
+    <div class="max-w-7xl mx-auto px-4 pt-3 grid grid-cols-3 gap-2">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3">
+            <p class="text-[11px] text-slate-400">Pendientes</p>
+            <p class="text-lg font-bold">{{ analytics.pendientes }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-3">
+            <p class="text-[11px] text-slate-400">Este mes</p>
+            <p class="text-lg font-bold">{{ analytics.turnos_mes }}</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-3">
+            <p class="text-[11px] text-slate-400">Pacientes</p>
+            <p class="text-lg font-bold">{{ analytics.clientes }}</p>
         </div>
     </div>
     {% endif %}
@@ -613,7 +681,7 @@ x-data="{
          class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-40 lg:hidden"
          style="display: none;"></div>
     
-    <main class="max-w-7xl mx-auto px-4 py-2 pb-10 grid grid-cols-1 lg:grid-cols-3 gap-2">
+    <main class="max-w-7xl mx-auto px-4 py-2 pb-24 lg:pb-10 grid grid-cols-1 lg:grid-cols-3 gap-2">
         
         <div :class="menuClientesMobileAbierto ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
              class="fixed inset-y-0 left-0 z-50 w-[86%] max-w-sm bg-slate-100 p-3 overflow-y-auto shadow-2xl transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-auto lg:max-w-none lg:bg-transparent lg:p-0 lg:overflow-visible lg:shadow-none space-y-2 lg:space-y-1">
@@ -648,10 +716,21 @@ x-data="{
                         {% for cliente in clientes %}
                         <li id="paciente-item-{{ cliente.apellido|slice:':1'|upper }}"
                             @click="abrirDetalleCliente({ id: '{{ cliente.id }}', nombre: '{{ cliente.nombre|escapejs }}', apellido: '{{ cliente.apellido|escapejs }}', telefono: '{{ cliente.telefono|default:""|escapejs }}', correo: '{{ cliente.correo|default:""|escapejs }}' })"
-                            class="py-1.5 lg:py-1 px-3 rounded-xl hover:bg-indigo-50/60 cursor-pointer transition group"
+                            class="py-1.5 lg:py-1 px-3 rounded-xl hover:bg-indigo-50/60 cursor-pointer transition group flex items-center justify-between gap-2"
                             x-show="searchPaciente === '' || '{{ cliente.nombre|lower|escapejs }} {{ cliente.apellido|lower|escapejs }} {{ cliente.telefono|escapejs }}'.includes(searchPaciente.toLowerCase())">
-                            <p class="font-semibold text-slate-900 text-sm group-hover:text-indigo-600 transition">{{ cliente.apellido }}, {{ cliente.nombre }}</p>
-                            <p class="text-slate-400 text-xs flex items-center gap-1 mt-0.5">📞 {{ cliente.telefono|default:"Sin teléfono" }}</p>
+                            <div class="min-w-0">
+                                <p class="font-semibold text-slate-900 text-sm group-hover:text-indigo-600 transition truncate">{{ cliente.apellido }}, {{ cliente.nombre }}</p>
+                                <p class="text-slate-400 text-xs flex items-center gap-1 mt-0.5 truncate">📞 {{ cliente.telefono|default:"Sin teléfono" }}</p>
+                            </div>
+                            {% if cliente.telefono %}
+                            <a :href="whatsappUrl('{{ cliente.telefono|escapejs }}')"
+                               target="_blank" rel="noopener"
+                               @click.stop
+                               title="Abrir WhatsApp"
+                               class="shrink-0 w-9 h-9 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center text-sm transition">
+                                💬
+                            </a>
+                            {% endif %}
                         </li>
                         {% empty %}
                         <p class="text-sm text-slate-500 text-center py-10">No hay clientes registrados.</p>
@@ -757,6 +836,15 @@ x-data="{
                                                 <span x-text="turno.estado_display"></span>
                                                 <span class="text-[10px] opacity-60">▾</span>
                                             </button>
+
+                                            <a x-show="turno.cliente_telefono"
+                                               :href="recordatorioUrl(turno)"
+                                               target="_blank" rel="noopener"
+                                               @click.stop
+                                               title="Enviar recordatorio por WhatsApp"
+                                               class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 md:px-2.5 py-1 rounded-lg text-[11px] md:text-xs font-semibold transition inline-flex items-center gap-1">
+                                                💬 <span class="hidden sm:inline">Avisar</span>
+                                            </a>
 
                                             <button type="button" 
                                                 :disabled="guardando"
@@ -1263,8 +1351,8 @@ x-data="{
         x-transition:leave="transition ease-in duration-200"
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0"
-        class="fixed bottom-5 right-5 z-[99999] max-w-sm w-full bg-white shadow-xl rounded-2xl border border-slate-100 p-4 flex items-center gap-3">
-        <span class="text-xl">✅</span>
+        class="fixed left-3 right-3 bottom-20 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-sm z-[99999] bg-white shadow-xl rounded-2xl border border-slate-100 p-4 flex items-center gap-3">
+        <span class="text-xl" x-text="toastTipo === 'error' ? '⚠️' : '✅'"></span>
         <div class="flex-1">
             <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Aviso</p>
             <p class="text-sm font-semibold text-slate-800" x-text="toastMensaje"></p>

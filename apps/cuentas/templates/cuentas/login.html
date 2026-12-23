@@ -3,14 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Acceso Profesional - AgendaPro</title>
+    <title>{% if current_tenant %}Ingresar · {{ current_tenant.name }}{% else %}Acceso profesional{% endif %}</title>
+    {% if tenant_branding and tenant_branding.favicon %}
+    <link rel="icon" href="{{ tenant_branding.favicon.url }}">
+    {% endif %}
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include "tenants/brand_styles.html" %}
 </head>
-<body class="bg-slate-100 flex items-center justify-center min-h-screen">
-    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-200 w-full max-w-md">
+<body class="bg-slate-100 flex items-center justify-center min-h-screen px-4 py-8">
+    <div class="bg-white p-5 sm:p-8 rounded-2xl shadow-sm border border-slate-200 w-full max-w-md">
         <div class="text-center mb-6">
-            <h1 class="text-2xl font-bold text-slate-900">AgendaPro</h1>
-            <p class="text-sm text-slate-500 mt-1">Ingresa a tu panel de gestión y turnos</p>
+            {% if tenant_branding and tenant_branding.logo %}
+            <img src="{{ tenant_branding.logo.url }}" alt="" class="w-14 h-14 rounded-xl object-cover mx-auto mb-3">
+            {% endif %}
+            <h1 class="text-2xl font-bold text-slate-900">{% if current_tenant %}{{ current_tenant.name }}{% else %}Agenda{% endif %}</h1>
+            <p class="text-sm text-slate-500 mt-1">Ingresá a tu panel de turnos</p>
         </div>
 
         {% if error %}
@@ -23,13 +30,13 @@
             {% csrf_token %}
             <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">Usuario</label>
-                <input type="text" name="username" required class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input type="text" name="username" required autocomplete="username" class="w-full border border-slate-300 rounded-xl px-3 min-h-11 text-base focus:ring-2 focus:ring-indigo-500 outline-none">
             </div>
             <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
-                <input type="password" name="password" required class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input type="password" name="password" required autocomplete="current-password" class="w-full border border-slate-300 rounded-xl px-3 min-h-11 text-base focus:ring-2 focus:ring-indigo-500 outline-none">
             </div>
-            <button type="submit" class="w-full bg-indigo-600 text-white font-medium py-2 rounded-lg hover:bg-indigo-700 transition">Ingresar a mi Cuenta</button>
+            <button type="submit" class="w-full bg-indigo-600 text-white font-semibold min-h-11 rounded-xl hover:bg-indigo-700 transition">Ingresar a mi cuenta</button>
         </form>
     </div>
 </body>

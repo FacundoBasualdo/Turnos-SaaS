@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configuración · {{ tenant.name }}</title>
+    {% if tenant_branding and tenant_branding.favicon %}
+    <link rel="icon" href="{{ tenant_branding.favicon.url }}">
+    {% endif %}
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    {% include "tenants/brand_styles.html" %}
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-24" x-data="{ panel: '{{ active_panel }}', toast: '', toastOn: false }" x-init="if (toast) { toastOn = true; setTimeout(() => toastOn = false, 4000) }">
+    <header class="bg-white/95 backdrop-blur-md sticky top-0 z-30 border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+            <a href="{% url 'dashboard_profesional' %}" aria-label="Volver a Agenda" class="inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-lg transition min-h-9">
+                <svg class="w-4 h-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                <span class="hidden sm:inline">Volver a Agenda</span>
+            </a>
+            
+            <div class="flex items-center gap-2 shrink-0">
+                <form action="{% url 'logout' %}" method="post" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" aria-label="Salir" class="inline-flex items-center justify-center sm:gap-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100 w-9 sm:w-auto h-9 sm:h-auto px-0 sm:px-2.5 py-1.5 text-xs sm:text-sm rounded-lg font-medium transition">
+                        <svg class="w-4 h-4 shrink-0 text-slate-400 hover:text-rose-600" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                        <span class="hidden sm:inline">Salir</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-3xl mx-auto px-4 py-4 space-y-4">
+        {% if profile.must_change_password %}
+        <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-4 text-sm">
+            Tu acceso se creó con una clave temporal. Cambiala ahora para seguir usando el panel.
+        </div>
+        {% endif %}
+
+        {% if messages %}
+        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl p-4 text-sm">
+            {% for message in messages %}{{ message }}{% endfor %}
+        </div>
+        {% endif %}
+
+        <nav class="grid grid-cols-3 gap-2 text-xs font-semibold">
+            <button type="button" @click="panel = 'cuenta'" :class="panel === 'cuenta' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'" class="min-h-11 rounded-xl border border-slate-200">Cuenta</button>
+            <button type="button" @click="panel = 'password'" :class="panel === 'password' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'" class="min-h-11 rounded-xl border border-slate-200">Clave</button>
+            <button type="button" @click="panel = 'marca'" :class="panel === 'marca' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'" class="min-h-11 rounded-xl border border-slate-200">Agenda</button>
+        </nav>
+
+        <section x-show="panel === 'cuenta'" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
+            <h2 class="font-bold mb-3">Datos de acceso</h2>
+            <form method="post" class="space-y-3">
+                {% csrf_token %}
+                <input type="hidden" name="form" value="cuenta">
+                {% for field in account_form %}
+                <label class="block text-sm">
+                    <span class="font-medium text-slate-700">{{ field.label }}</span>
+                    {{ field.errors }}
+                    <span class="mt-1 block">{{ field }}</span>
+                </label>
+                {% endfor %}
+                <button class="w-full min-h-11 rounded-xl bg-indigo-600 text-white font-semibold">Guardar cuenta</button>
+            </form>
+        </section>
+
+        <section x-show="panel === 'password'" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
+            <h2 class="font-bold mb-1">Cambiar contraseña</h2>
+            <p class="text-xs text-slate-500 mb-3">La sesión sigue abierta después del cambio.</p>
+            <form method="post" class="space-y-3">
+                {% csrf_token %}
+                <input type="hidden" name="form" value="password">
+                {% for field in password_form %}
+                <label class="block text-sm" x-data="{ show: false }">
+                    <span class="font-medium text-slate-700">{{ field.label }}</span>
+                    {{ field.errors }}
+                    <span class="mt-1 relative block">
+                        <input :type="show ? 'text' : 'password'" name="{{ field.html_name }}" id="{{ field.id_for_label }}" {% if field.field.required %}required{% endif %} class="pr-10">
+                        <button type="button" @click="show = !show" class="absolute inset-y-0 right-0 px-3 text-slate-500 hover:text-slate-800 text-xs font-medium" :aria-label="show ? 'Ocultar' : 'Mostrar'">
+                            <span x-text="show ? '🙈' : '👁'"></span>
+                        </button>
+                    </span>
+                </label>
+                {% endfor %}
+                <button class="w-full min-h-11 rounded-xl bg-indigo-600 text-white font-semibold">Actualizar contraseña</button>
+            </form>
+        </section>
+
+        <section x-show="panel === 'marca'" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
+            <div>
+                <h2 class="font-bold">Marca y redes</h2>
+                {% if not allow_visual %}
+                <p class="text-xs text-slate-500 mt-1">Los colores y el logo se habilitan con la función de marca personalizada. Igual podés editar el mensaje y las redes.</p>
+                {% endif %}
+            </div>
+            <form method="post" enctype="multipart/form-data" class="space-y-3">
+                {% csrf_token %}
+                <input type="hidden" name="form" value="branding">
+                {% for field in branding_form %}
+                <label class="block text-sm {% if field.field.disabled %}opacity-60 cursor-not-allowed{% endif %}">
+                    <span class="font-medium text-slate-700">{{ field.label }}</span>
+                    {{ field.errors }}
+                    {% if field.name == 'primary_color' or field.name == 'secondary_color' or field.name == 'accent_color' %}
+                    <span class="mt-1 flex items-center gap-3">
+                        <input type="color" name="{{ field.html_name }}" id="{{ field.id_for_label }}" value="{{ field.value|default:'#4f46e5' }}" {% if field.field.disabled %}disabled{% endif %} class="h-10 w-20 p-1 rounded-lg cursor-pointer border border-slate-300 bg-white {% if field.field.disabled %}opacity-60 cursor-not-allowed{% endif %}">
+                        <span class="text-xs font-mono text-slate-500">{{ field.value|default:'#4f46e5' }}</span>
+                    </span>
+                    {% else %}
+                        {% if field.name == 'logo' or field.name == 'favicon' or field.name == 'cover_image' %}
+                            {% if field.value %}
+                            <div class="mt-1 flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                                <img src="{{ field.value.url }}" alt="{{ field.label }}" class="h-10 w-10 rounded-lg border border-slate-200 object-contain bg-white p-0.5 shrink-0">
+                                <div class="min-w-0 flex-1 flex items-center justify-between gap-2 text-xs">
+                                    <span class="text-slate-500 truncate">Actual: {{ field.value.name|cut:"branding/logos/"|cut:"branding/favicons/"|cut:"branding/covers/" }}</span>
+                                    {% if not field.field.disabled %}
+                                    <span class="shrink-0">{{ field }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% else %}
+                            <span class="mt-1 block">{{ field }}</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="mt-1 block">{{ field }}</span>
+                        {% endif %}
+                    {% endif %}
+                </label>
+                {% endfor %}
+                <button class="w-full min-h-11 rounded-xl bg-indigo-600 text-white font-semibold">Guardar consultorio</button>
+            </form>
+            {% if tenant_flags.enable_whatsapp_auto %}
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm">
+                <p class="font-semibold">WhatsApp de {{ whatsapp_usage.billing_period }}</p>
+                <p class="text-slate-600 mt-1">{{ whatsapp_usage.messages }} mensajes facturables · USD {{ whatsapp_usage.total_usd }} · ARS {{ whatsapp_usage.total_ars }}</p>
+            </div>
+            {% endif %}
+        </section>
+    </main>
+
+    <style>
+        input, select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.75rem; padding: 0.7rem 0.8rem; background: white; }
+        ul.errorlist { color: #be123c; font-size: 0.75rem; margin-top: 0.25rem; }
+    </style>
+</body>
+</html>

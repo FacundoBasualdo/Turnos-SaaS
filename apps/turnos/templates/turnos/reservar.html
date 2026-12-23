@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if tenant %}Reservar · {{ tenant.name }}{% else %}Reservar turno{% endif %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    {% include "tenants/brand_styles.html" %}
+    {% if tenant_branding and tenant_branding.favicon %}
+    <link rel="icon" href="{{ tenant_branding.favicon.url }}">
+    {% endif %}
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800">
+    <main class="w-full max-w-lg mx-auto px-4 py-6">
+        {% if not tenant %}
+        <section class="bg-white rounded-2xl border border-slate-200 p-6">
+            <h1 class="text-xl font-bold">Reservá desde el enlace de tu profesional</h1>
+            <p class="text-sm text-slate-600 mt-2">Entrá por el subdominio del consultorio, por ejemplo nombre.localhost:8000/reservar/.</p>
+        </section>
+        {% else %}
+        <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+            {% if tenant_branding and tenant_branding.cover_image %}
+            <img src="{{ tenant_branding.cover_image.url }}" alt="" class="w-full h-36 object-cover">
+            {% endif %}
+            <div class="p-5 sm:p-6">
+                <div class="flex items-center gap-3">
+                    {% if tenant_branding and tenant_branding.logo %}
+                    <img src="{{ tenant_branding.logo.url }}" alt="" class="w-12 h-12 rounded-xl object-cover border border-slate-200">
+                    {% endif %}
+                    <div>
+                        <h1 class="text-xl font-bold">{{ tenant.name }}</h1>
+                        <p class="text-sm text-slate-500">{{ branding.welcome_message }}</p>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-500 mt-4">Turnos de {{ branding.slot_interval_minutes }} min · reservá con {{ branding.min_advance_hours }} h de anticipación · cancelaciones hasta {{ branding.cancellation_limit_hours }} h antes.</p>
+                {% if branding.whatsapp_contact_number or branding.instagram_url %}
+                <p class="text-xs mt-2 text-slate-600">
+                    {% if branding.whatsapp_contact_number %}WhatsApp {{ branding.whatsapp_contact_number }}{% endif %}
+                    {% if branding.instagram_url %} · <a class="underline" href="{{ branding.instagram_url }}">Instagram</a>{% endif %}
+                </p>
+                {% endif %}
+
+                {% if reservado %}
+                <div class="mt-5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-4 text-sm">
+                    Turno reservado para el {{ cuando|date:"d/m/Y H:i" }}. Si el consultorio tiene avisos activos, te va a llegar la confirmación.
+                </div>
+                {% else %}
+                {% if error %}
+                <div class="mt-5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl p-3 text-sm">{{ error }}</div>
+                {% endif %}
+                <form method="post" class="mt-5 space-y-3">
+                    {% csrf_token %}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="text-sm font-medium">Nombre
+                            <input name="nombre" required class="mt-1 w-full border border-slate-300 rounded-xl px-3 min-h-11">
+                        </label>
+                        <label class="text-sm font-medium">Apellido
+                            <input name="apellido" required class="mt-1 w-full border border-slate-300 rounded-xl px-3 min-h-11">
+                        </label>
+                    </div>
+                    <label class="block text-sm font-medium">WhatsApp
+                        <input name="telefono" required inputmode="tel" class="mt-1 w-full border border-slate-300 rounded-xl px-3 min-h-11">
+                    </label>
+                    <label class="block text-sm font-medium">Email (opcional)
+                        <input type="email" name="correo" class="mt-1 w-full border border-slate-300 rounded-xl px-3 min-h-11">
+                    </label>
+                    <label class="block text-sm font-medium">Fecha y hora
+                        <input type="datetime-local" name="fecha_hora" required min="{{ min_local }}" class="mt-1 w-full border border-slate-300 rounded-xl px-3 min-h-11">
+                    </label>
+                    <label class="block text-sm font-medium">Motivo
+                        <textarea name="descripcion" rows="3" class="mt-1 w-full border border-slate-300 rounded-xl px-3 py-2"></textarea>
+                    </label>
+                    <button class="w-full min-h-11 rounded-xl bg-indigo-600 text-white font-semibold">Confirmar reserva</button>
+                </form>
+                {% endif %}
+            </div>
+        </section>
+        {% endif %}
+    </main>
+</body>
+</html>
