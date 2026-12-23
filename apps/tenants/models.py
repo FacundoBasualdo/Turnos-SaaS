@@ -204,8 +204,8 @@ class TenantFeatureFlag(models.Model):
     enable_email_auto = models.BooleanField("Email automático", default=True)
     enable_online_payments = models.BooleanField("Pagos online", default=False)
     enable_multi_staff = models.BooleanField("Multi-staff", default=False)
-    enable_custom_branding = models.BooleanField("Marca personalizada", default=False)
-    enable_analytics = models.BooleanField("Analítica", default=False)
+    enable_custom_branding = models.BooleanField("Marca personalizada", default=True)
+    enable_analytics = models.BooleanField("Analítica", default=True)
 
     class Meta:
         verbose_name = "Funciones del plan"
