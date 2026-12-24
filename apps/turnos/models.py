@@ -26,6 +26,7 @@ class Turno(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADOS, default="pendiente")
     creado = models.DateTimeField(auto_now_add=True)
     recordatorio_enviado = models.BooleanField(default=False)
+    wa_sent_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
         ordering = ["fecha_hora"]

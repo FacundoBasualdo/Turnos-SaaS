@@ -1,5 +1,7 @@
-import threading
+import csv
+from datetime import timedelta
 from urllib.parse import quote
+import threading
 
 from django.conf import settings
 from django.contrib import messages
@@ -7,7 +9,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 from django.core.exceptions import ValidationError
 from django.db import connection, models
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -54,6 +56,14 @@ def dashboard_profesional(request):
     clientes = Cliente.objects.filter(tenant=tenant)
     ahora = timezone.now()
     hoy = timezone.localdate()
+    es_viernes = hoy.weekday() == 4
+    recordatorio_desde = hoy + timedelta(days=1)
+    recordatorio_hasta = hoy + timedelta(days=3) if es_viernes else recordatorio_desde
+    recordatorios_pendientes_count = Turno.objects.filter(
+        tenant=tenant,
+        estado__in=Turno.ESTADOS_ACTIVOS,
+        fecha_hora__date__range=(recordatorio_desde, recordatorio_hasta),
+    ).count()
     turnos = (
         Turno.objects.filter(tenant=tenant)
         .filter(models.Q(fecha_hora__date=hoy) | models.Q(fecha_hora__gte=ahora))
@@ -65,16 +75,25 @@ def dashboard_profesional(request):
     if vencimiento:
         dias_restantes = (vencimiento - ahora).days
 
+    renewal_phone = "".join(
+        ch for ch in (getattr(settings, "RENEWAL_WHATSAPP_NUMBER", "") or "") if ch.isdigit()
+    )
     renewal_url = getattr(settings, "RENEWAL_URL", "") or ""
     if not renewal_url:
-        renewal_phone = "".join(
-            ch for ch in (getattr(settings, "RENEWAL_WHATSAPP_NUMBER", "") or "") if ch.isdigit()
-        )
         if renewal_phone:
             msg = quote(f"Hola, quiero renovar la suscripción de {tenant.name}.")
             renewal_url = f"https://wa.me/{renewal_phone}?text={msg}"
         else:
             renewal_url = "#"
+
+    payment_alias = getattr(settings, "PAYMENT_ALIAS", "") or ""
+    payment_cvu = getattr(settings, "PAYMENT_CVU", "") or ""
+    payment_holder = getattr(settings, "PAYMENT_HOLDER", "") or ""
+    plan_nombre = ""
+    if hasattr(tenant, "get_plan_display"):
+        plan_nombre = tenant.get_plan_display()
+    elif hasattr(tenant, "plan") and tenant.plan:
+        plan_nombre = str(tenant.plan)
 
     analytics = None
     flags = tenant.flags_safe
@@ -90,16 +109,33 @@ def dashboard_profesional(request):
             ).count(),
         }
 
+    clientes_data = list(
+        clientes.annotate(
+            turnos_completados_count=models.Count('turnos', filter=models.Q(turnos__estado='completado')),
+            turnos_ausentes_count=models.Count('turnos', filter=models.Q(turnos__estado='ausente'))
+        ).values('id', 'nombre', 'apellido', 'telefono', 'correo', 'notas', 'turnos_completados_count', 'turnos_ausentes_count')
+    )
+
     return render(
         request,
         "turnos/dashboard.html",
         {
             "tenant": tenant,
             "clientes": clientes,
+            "clientes_json": clientes_data,
             "turnos": turnos,
             "dias_restantes": dias_restantes,
             "renewal_url": renewal_url,
+            "renewal_phone": renewal_phone,
+            "payment_alias": payment_alias,
+            "payment_cvu": payment_cvu,
+            "payment_holder": payment_holder,
+            "plan_nombre": plan_nombre,
             "analytics": analytics,
+            "recordatorios_pendientes_count": recordatorios_pendientes_count,
+            "recordatorio_es_viernes": es_viernes,
+            "recordatorio_desde_iso": recordatorio_desde.isoformat(),
+            "recordatorio_hasta_iso": recordatorio_hasta.isoformat(),
         },
     )
 
@@ -256,6 +292,91 @@ def actualizar_turno_ajax(request, turno_id):
         _notificar(turno, tipo_notificacion)
 
     return JsonResponse({"success": True, "mensaje": "¡Turno actualizado con éxito!"})
+
+
+@tenant_ajax_required
+@require_POST
+def actualizar_notas_cliente_ajax(request, cliente_id):
+    tenant = request.tenant
+    cliente = get_object_or_404(Cliente, id=cliente_id, tenant=tenant)
+    cliente.notas = (request.POST.get("notas") or "").strip()
+    cliente.save(update_fields=["notas"])
+    return JsonResponse(
+        {
+            "success": True,
+            "notas": cliente.notas,
+            "mensaje": "Notas guardadas.",
+        }
+    )
+
+
+def exportar_turnos_csv(request):
+    tenant = request.tenant
+    rango = request.GET.get("rango", "todos")
+    estado = request.GET.get("estado", "todos")
+    
+    turnos = Turno.objects.filter(tenant=tenant).select_related("cliente").order_by("-fecha_hora")
+    
+    hoy = timezone.localdate()
+    if rango == "hoy":
+        turnos = turnos.filter(fecha_hora__date=hoy)
+    elif rango == "ayer":
+        ayer = hoy - timedelta(days=1)
+        turnos = turnos.filter(fecha_hora__date=ayer)
+    elif rango == "7dias":
+        hace_7 = hoy - timedelta(days=7)
+        turnos = turnos.filter(fecha_hora__date__gte=hace_7, fecha_hora__date__lte=hoy)
+    elif rango == "mes":
+        inicio_mes = hoy.replace(day=1)
+        turnos = turnos.filter(fecha_hora__date__gte=inicio_mes)
+        
+    if estado in ["completado", "ausente", "cancelado", "pendiente", "reprogramado"]:
+        turnos = turnos.filter(estado=estado)
+        
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="turnos_{tenant.subdomain}_{hoy.isoformat()}.csv"'
+    response.write(u'\ufeff'.encode('utf8')) # BOM for Excel
+    
+    writer = csv.writer(response, delimiter=";")
+    writer.writerow(["Fecha y Hora", "Cliente", "Teléfono", "Correo", "Estado", "Descripción", "Creado"])
+    for t in turnos:
+        writer.writerow([
+            timezone.localtime(t.fecha_hora).strftime("%d/%m/%Y %H:%M"),
+            f"{t.cliente.apellido}, {t.cliente.nombre}",
+            t.cliente.telefono,
+            t.cliente.correo or "",
+            t.get_estado_display(),
+            t.descripcion or "",
+            timezone.localtime(t.creado).strftime("%d/%m/%Y %H:%M") if t.creado else "",
+        ])
+    return response
+    tenant = request.tenant
+    turno = get_object_or_404(Turno, id=turno_id, tenant=tenant)
+    turno.wa_sent_at = timezone.now()
+    turno.save(update_fields=["wa_sent_at"])
+    return JsonResponse(
+        {
+            "success": True,
+            "wa_sent_at": timezone.localtime(turno.wa_sent_at).isoformat(),
+            "wa_sent_display": timezone.localtime(turno.wa_sent_at).strftime("%d/%m %H:%M"),
+        }
+    )
+
+
+@tenant_ajax_required
+@require_POST
+def marcar_wa_enviado_ajax(request, turno_id):
+    tenant = request.tenant
+    turno = get_object_or_404(Turno, id=turno_id, tenant=tenant)
+    turno.wa_sent_at = timezone.now()
+    turno.save(update_fields=["wa_sent_at"])
+    return JsonResponse(
+        {
+            "success": True,
+            "wa_sent_at": timezone.localtime(turno.wa_sent_at).isoformat(),
+            "wa_sent_display": timezone.localtime(turno.wa_sent_at).strftime("%d/%m %H:%M"),
+        }
+    )
 
 
 @tenant_ajax_required

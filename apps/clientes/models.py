@@ -11,6 +11,7 @@ class Cliente(models.Model):
     apellido = models.CharField(max_length=100)
     telefono = models.CharField(max_length=30)
     correo = models.EmailField(blank=True, null=True)
+    notas = models.TextField(blank=True, default="")
     creado = models.DateTimeField(auto_now_add=True)
 
     class Meta:

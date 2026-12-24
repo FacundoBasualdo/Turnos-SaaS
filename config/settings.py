@@ -70,6 +70,9 @@ WHATSAPP_UNIT_COST_USD = os.environ.get("WHATSAPP_UNIT_COST_USD", "0.005")
 WHATSAPP_UNIT_COST_ARS = os.environ.get("WHATSAPP_UNIT_COST_ARS", "0")
 RENEWAL_URL = os.environ.get("RENEWAL_URL", "")
 RENEWAL_WHATSAPP_NUMBER = os.environ.get("RENEWAL_WHATSAPP_NUMBER", "")
+PAYMENT_ALIAS = os.environ.get("PAYMENT_ALIAS", "")
+PAYMENT_CVU = os.environ.get("PAYMENT_CVU", "")
+PAYMENT_HOLDER = os.environ.get("PAYMENT_HOLDER", "")
 
 INSTALLED_APPS = [
     "django.contrib.admin",

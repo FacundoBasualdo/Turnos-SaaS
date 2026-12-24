@@ -6,11 +6,87 @@
     <title>Panel de {{ tenant.name }}</title>
     {% if tenant_branding and tenant_branding.favicon %}
     <link rel="icon" href="{{ tenant_branding.favicon.url }}">
+    {% else %}
+    <link rel="icon" href="data:,">
     {% endif %}
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     {% include "tenants/brand_styles.html" %}
+
+    <script id="clientes-data" type="application/json">
+        [
+            {% for cliente in clientes %}
+            {
+                "id": "{{ cliente.id }}",
+                "nombre": "{{ cliente.nombre|escapejs }}",
+                "apellido": "{{ cliente.apellido|escapejs }}",
+                "telefono": "{{ cliente.telefono|default:''|escapejs }}"
+            }{% if not forloop.last %},{% endif %}
+            {% endfor %}
+        ]
+    </script>
+    <script>
+        try {
+            window.clientesListaCompleta = JSON.parse(
+                document.getElementById('clientes-data').textContent
+            );
+        } catch (e) {
+            console.error('Error parseando clientes-data:', e);
+            window.clientesListaCompleta = [];
+        }
+
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('clienteCombobox', () => ({
+                open: false,
+                search: '',
+                selectedId: '',
+                selectedLabel: '',
+                init() {
+                    this.$watch('clienteTurnoId', val => {
+                        if (!val) {
+                            this.selectedId = '';
+                            this.selectedLabel = '';
+                            this.search = '';
+                        } else {
+                            let list = window.clientesListaCompleta || [];
+                            let c = list.find(x => String(x.id) === String(val));
+                            if (c) {
+                                this.selectedId = c.id;
+                                this.selectedLabel = ((c.apellido || '') + ', ' + (c.nombre || '')).trim() + (c.telefono ? ' (' + c.telefono + ')' : '');
+                                if (!this.open) this.search = '';
+                            }
+                        }
+                    });
+                },
+                get filteredClients() {
+                    let list = window.clientesListaCompleta || [];
+                    if (!this.search || !this.search.trim()) return list;
+                    const q = this.search.toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    return list.filter(c => {
+                        const nombre = (c.nombre || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                        const apellido = (c.apellido || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                        const telefono = (c.telefono || '').toString().toLowerCase();
+                        return (nombre + ' ' + apellido + ' ' + telefono).includes(q);
+                    });
+                },
+                selectClient(c) {
+                    this.selectedId = c.id;
+                    this.selectedLabel = ((c.apellido || '') + ', ' + (c.nombre || '')).trim() + (c.telefono ? ' (' + c.telefono + ')' : '');
+                    this.clienteTurnoId = String(c.id);
+                    this.open = false;
+                    this.search = '';
+                },
+                clearSelection() {
+                    this.selectedId = '';
+                    this.selectedLabel = '';
+                    this.search = '';
+                    this.clienteTurnoId = '';
+                }
+            }));
+        });
+    </script>
 </head>
+
 <body class="bg-slate-100 min-h-screen text-slate-800 overflow-x-hidden" 
 x-data="{
         guardando: false,
@@ -39,7 +115,9 @@ x-data="{
                 cliente_telefono: '{{ turno.cliente.telefono|default:""|escapejs }}',
                 descripcion: '{{ turno.descripcion|default:""|escapejs }}',
                 estado: '{{ turno.estado }}',
-                estado_display: '{{ turno.get_estado_display|escapejs }}'
+                estado_display: '{{ turno.get_estado_display|escapejs }}',
+                wa_sent_at: '{% if turno.wa_sent_at %}{{ turno.wa_sent_at|date:"Y-m-d\TH:i" }}{% endif %}',
+                wa_sent_display: '{% if turno.wa_sent_at %}{{ turno.wa_sent_at|date:"d/m H:i" }}{% endif %}'
             }{% if not forloop.last %},{% endif %}
             {% endfor %}
         ],
@@ -49,6 +127,9 @@ x-data="{
         proximosHasta: '',
         busquedaProximos: '',
         paginaProximos: 1,
+        recordatorioEsViernes: {{ recordatorio_es_viernes|yesno:"true,false" }},
+        recordatorioDesdeISO: '{{ recordatorio_desde_iso }}',
+        recordatorioHastaISO: '{{ recordatorio_hasta_iso }}',
 
         filtroHistorialRango: 'todos', // 'todos' | 'hoy' | 'ayer' | '7dias' | 'mes' | 'personalizado'
         filtroHistorialEstado: 'todos', // 'todos' | 'completado' | 'ausente' | 'cancelado'
@@ -154,6 +235,37 @@ x-data="{
             this.filtroProximosRango = rango;
             this.proximosDesde = '';
             this.proximosHasta = '';
+            this.paginaProximos = 1;
+        },
+
+        get countManana() {
+            return this.turnosLista.filter(
+                t => (t.estado === 'pendiente' || t.estado === 'reprogramado') && t.fecha_solo === this.mananaISO
+            ).length;
+        },
+
+        get count7Dias() {
+            return this.turnosLista.filter(
+                t => (t.estado === 'pendiente' || t.estado === 'reprogramado') && t.fecha_solo >= this.hoyISO && t.fecha_solo <= this.en7DiasISO
+            ).length;
+        },
+
+        get countRecordatoriosPendientes() {
+            return this.turnosLista.filter(
+                t => (t.estado === 'pendiente' || t.estado === 'reprogramado')
+                    && t.fecha_solo >= this.recordatorioDesdeISO
+                    && t.fecha_solo <= this.recordatorioHastaISO
+            ).length;
+        },
+
+        verTurnosRecordatorio() {
+            if (this.recordatorioEsViernes) {
+                this.filtroProximosRango = 'personalizado';
+                this.proximosDesde = this.recordatorioDesdeISO;
+                this.proximosHasta = this.recordatorioHastaISO;
+            } else {
+                this.cambiarRangoProximos('manana');
+            }
             this.paginaProximos = 1;
         },
 
@@ -752,14 +864,36 @@ x-data="{
                                     class="flex-1 sm:flex-initial text-center px-2.5 py-1 rounded-md transition">Hoy</button>
                             <button type="button" @click="cambiarRangoProximos('manana')"
                                     :class="filtroProximosRango === 'manana' && !proximosDesde && !proximosHasta ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                                    class="flex-1 sm:flex-initial text-center px-2.5 py-1 rounded-md transition">Mañana</button>
+                                    class="flex-1 sm:flex-initial text-center px-2.5 py-1 rounded-md transition inline-flex items-center justify-center gap-1">
+                                <span>Mañana</span>
+                                <span x-show="countManana > 0" x-text="countManana" class="px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold bg-amber-100 text-amber-800"></span>
+                            </button>
                             <button type="button" @click="cambiarRangoProximos('7dias')"
                                     :class="filtroProximosRango === '7dias' && !proximosDesde && !proximosHasta ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                                    class="flex-1 sm:flex-initial text-center px-2.5 py-1 rounded-md transition">Próx. 7 días</button>
+                                    class="flex-1 sm:flex-initial text-center px-2.5 py-1 rounded-md transition inline-flex items-center justify-center gap-1">
+                                <span>Próx. 7 días</span>
+                                <span x-show="count7Dias > 0" x-text="count7Dias" class="px-1.5 py-0.5 rounded-full text-[10px] leading-none font-bold bg-slate-200/80 text-slate-700"></span>
+                            </button>
                             <button type="button" @click="cambiarRangoProximos('todos')"
                                     :class="filtroProximosRango === 'todos' && !proximosDesde && !proximosHasta ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
                                     class="flex-1 sm:flex-initial text-center px-2.5 py-1 rounded-md transition">Todos</button>
                         </div>
+                    </div>
+
+                    <div x-show="countRecordatoriosPendientes > 0"
+                         class="bg-amber-50 border border-amber-200/80 text-amber-800 rounded-lg px-3 py-2 text-xs sm:text-sm flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <svg class="w-4 h-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                            </svg>
+                            <span class="leading-snug">
+                                Tenés <strong x-text="countRecordatoriosPendientes"></strong> <span x-text="countRecordatoriosPendientes === 1 ? 'turno' : 'turnos'"></span> <span x-text="recordatorioEsViernes ? 'para el fin de semana / lunes' : 'para mañana'"></span> sin confirmar.
+                            </span>
+                        </div>
+                        <button type="button" @click="verTurnosRecordatorio()"
+                                class="shrink-0 font-semibold text-amber-900 hover:text-amber-700 underline underline-offset-2 text-xs whitespace-nowrap">
+                            Ver turnos
+                        </button>
                     </div>
 
                     <div class="flex flex-col sm:flex-row sm:items-center gap-2 pt-0.5">
@@ -1074,14 +1208,54 @@ x-data="{
                 {% csrf_token %}
                 <div>
                     <label class="block text-xs sm:text-sm font-medium text-slate-700 mb-1">Seleccionar Cliente</label>
-                    <div class="flex gap-2">
-                        <select id="select-cliente-turno" name="cliente_id" x-model="clienteTurnoId" required class="w-full border border-slate-300 rounded-xl px-3 py-1.5 sm:py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
-                            <option value="">-- Seleccione un cliente --</option>
-                            {% for cliente in clientes %}
-                            <option value="{{ cliente.id }}">{{ cliente.apellido }}, {{ cliente.nombre }}</option>
-                            {% endfor %}
-                        </select>
-                        <button type="button" :disabled="guardando" @click="modalClienteAbierto = true" class="bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 sm:py-2 rounded-xl hover:bg-slate-200 font-medium text-xs sm:text-sm whitespace-nowrap">
+                    <div class="flex items-center gap-2 w-full">
+                        <div class="relative flex-1 min-w-0"
+                             x-data="clienteCombobox()"
+                             @click.away="open = false">
+                            
+                            <input type="hidden" name="cliente_id" x-model="clienteTurnoId">
+
+                            <div class="relative">
+                                <input type="text"
+                                       x-model="search"
+                                       @focus="open = true"
+                                       @input="open = true"
+                                       @keydown.escape.prevent="open = false"
+                                       :placeholder="selectedLabel || 'Buscar cliente por nombre, teléfono...'"
+                                       class="w-full border border-slate-300 rounded-xl pl-3 pr-16 py-1.5 sm:py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none bg-white truncate">
+
+                                <div class="absolute inset-y-0 right-0 flex items-center pr-2 gap-1">
+                                    <button type="button" x-show="selectedId" @click.stop="clearSelection()" class="text-slate-400 hover:text-slate-600 p-1 rounded-full text-xs font-bold" title="Limpiar selección">
+                                        &times;
+                                    </button>
+                                    <button type="button" @click="open = !open" class="text-slate-400 hover:text-slate-600 p-1">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div x-show="open"
+                                 x-transition.opacity
+                                 class="absolute left-0 right-0 top-full mt-1 z-[9999] bg-white border border-slate-200 rounded-lg shadow-lg max-h-56 overflow-y-auto text-sm"
+                                 style="display: none;">
+                                <template x-for="c in filteredClients" :key="c.id">
+                                    <div @click="selectClient(c)"
+                                         :class="String(selectedId) === String(c.id) ? 'bg-indigo-50 text-indigo-900 font-semibold' : 'hover:bg-slate-50 text-slate-800'"
+                                         class="px-3 py-2 cursor-pointer flex items-center justify-between transition border-b border-slate-50 last:border-none">
+                                        <div class="truncate">
+                                            <span x-text="(c.apellido || '') + ', ' + (c.nombre || '')"></span>
+                                            <span class="text-xs text-slate-400 ml-1" x-text="c.telefono ? '(' + c.telefono + ')' : ''"></span>
+                                        </div>
+                                        <span x-show="String(selectedId) === String(c.id)" class="text-indigo-600 text-xs font-bold">✓</span>
+                                    </div>
+                                </template>
+                                <div x-show="filteredClients.length === 0" class="px-3 py-4 text-center text-xs text-slate-400">
+                                    Sin resultados.
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="button" :disabled="guardando" @click="modalClienteAbierto = true" class="bg-slate-100 border border-slate-300 text-slate-700 px-3 py-1.5 sm:py-2 rounded-xl hover:bg-slate-200 font-medium text-xs sm:text-sm whitespace-nowrap shrink-0">
                             + Nuevo
                         </button>
                     </div>
